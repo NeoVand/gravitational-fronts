@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gravitational fronts · Mostafa ‘Neo’ Mohsenvand</title>
-  <meta name="description" content="How much energy does a black hole absorb from a fast flyby? Explore the calculation and the different rule that holds for ordinary matter.">
+  <meta name="description" content="Simulate gravitational waves scattering from a black hole and compare its response to that of a sphere of ordinary matter.">
   <meta property="og:title" content="What a black hole absorbs">
-  <meta property="og:description" content="Change the duration of a gravitational pulse and follow the energy it leaves behind. An interactive companion to arXiv:2612.16383.">
+  <meta property="og:description" content="Solve the Regge–Wheeler equation in your browser and compare a black hole with a sphere of ordinary matter. An interactive companion to arXiv:2612.16383.">
   <meta property="og:image" content="https://neovand.github.io/gravitational-fronts/preview.jpg">
   <meta property="og:url" content="https://neovand.github.io/gravitational-fronts/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preload" as="font" href="fonts/newsreader-latin-wght-normal.woff2" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script>try { if (localStorage.getItem('fronts-theme') === 'day') document.documentElement.dataset.theme = 'day'; } catch {}</script>
-  <script type="module" src="main.js"></script>
+  <script type="module" src="main.js?v=2"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -41,14 +41,97 @@
     <section aria-labelledby="title">
       <div class="opening">
         <h1 id="title">What a black hole absorbs</h1>
-        <p>A small body flies past a nonspinning black hole at nearly the speed of light. Its gravity sweeps across the horizon in a brief pulse. How much energy stays behind?</p>
+        <p>How much of a gravitational wave crosses the horizon? Change its frequency and watch what comes back.</p>
       </div>
-      <figure class="experiment" aria-label="A gravitational pulse and the energy absorbed by a nonspinning black hole">
-        <div class="scene">
-          <canvas id="front" role="img" aria-label="Schematic of a blue gravitational pulse meeting a black hole. The rim lights up as the pulse arrives."></canvas>
-          <button id="motion" aria-label="Pause animation"><svg aria-hidden="true"><use href="#pause"/></svg></button>
+      <figure class="scattering">
+        <div class="visual">
+          <canvas id="front" role="img" aria-label="Equatorial slice of the signed gravitational wave field outside the black hole"></canvas>
+          <div class="legend" id="field-key"><span>Negative</span><i></i><span>Positive</span></div>
+          <div class="legend" id="profile-key" hidden><span>Wave amplitude</span><span>Scaled potential</span></div>
+          <div class="transport">
+            <button id="motion" aria-label="Pause simulation"><svg aria-hidden="true"><use href="#pause"/></svg></button>
+            <input id="clock" class="control" type="range" min="-80" max="104" step="0.1" value="-28" aria-label="Simulation time">
+            <span id="instant"></span>
+            <button id="restart" aria-label="Replay from the beginning" title="Replay from the beginning"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V3m0 6h6M4 9a9 9 0 1 1 .6 8"/></svg></button>
+          </div>
         </div>
         <figcaption>
+          <div class="views" role="group" aria-label="View">
+            <button id="field" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Wave field</button>
+            <button id="profile" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h3c2 0 2-9 4-9s3 18 5 18 2-9 5-9h3"/></svg>Radial profile</button>
+          </div>
+          <div class="split" aria-label="Final energy split">
+            <div><output id="absorbed" for="frequency mode">…</output><span>Absorbed</span></div>
+            <div><output id="reflected" for="frequency mode">…</output><span>Reflected</span></div>
+          </div>
+          <div class="bar" aria-hidden="true"></div>
+          <div class="setting">
+            <label for="frequency">Wave frequency</label>
+            <output id="carrier" for="frequency">Mω₀ = 0.36</output>
+          </div>
+          <input id="frequency" class="control" type="range" min="0.15" max="1" step="0.01" value="0.36">
+          <div id="mode" role="group" aria-label="Angular mode">
+            <span>Angular mode</span>
+            <button data-mode="2" aria-pressed="true">ℓ = 2</button>
+            <button data-mode="3" aria-pressed="false">ℓ = 3</button>
+            <button data-mode="4" aria-pressed="false">ℓ = 4</button>
+          </div>
+          <p class="caption" id="explain">The colors show the sign of the wave. The percentages measure energy over the whole encounter.</p>
+          <div class="jump"><a href="#comparison">Compare with ordinary matter <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a></div>
+        </figcaption>
+      </figure>
+      <details class="method">
+        <summary>How the simulation works</summary>
+        <p>The browser evolves one odd-parity gravitational perturbation of a Schwarzschild black hole using the Regge–Wheeler equation. The incoming wave is a cosine with a Gaussian envelope of width 12 M. The units set <i>G</i> = <i>c</i> = 1, so the hole’s mass <i>M</i> sets the length and time scales.</p>
+        <p class="formula">∂²<sub>t</sub>Ψ − ∂²<sub>r*</sub>Ψ + V<sub>ℓ</sub>(r) Ψ = 0</p>
+        <p>The potential <i>V</i><sub>ℓ</sub> = (1 − 2M/r)[ℓ(ℓ + 1)/r² − 6M/r³] acts as a barrier. At a fixed frequency, waves with finer angular structure tend to reflect more strongly.</p>
+        <p>The field view shows the real master variable on the equator for <i>m</i> = ℓ. Its angular factor is cos(ℓφ). Distance from the center is linear in the tortoise coordinate <i>r</i><sub>*</sub> = r + 2M ln(r/2M − 1). The inner edge is at −16 M, very close to the horizon. Dashed circles mark 0, 20 and 40 M. The colors use a nonlinear scale to show weak waves and fade at the outer edge.</p>
+        <p>The solver integrates over a grid of light rays and measures the energy carried through its inner and outer boundaries. Scrub the timeline to inspect the wave at any instant. The radial view plots the same solution against the potential, scaled to unit height.</p>
+      </details>
+    </section>
+    <div class="story">
+      <section id="comparison">
+        <h2>A black hole and a sphere of matter</h2>
+        <p>Could an ordinary body absorb energy the way a black hole does? To test this, I calculated how each responds to a series of gravitational fronts. Each front combines many wave modes.</p>
+        <p>Each front measures a moment of the body’s response. For matter with nonnegative averaged null energy, the square of any moment cannot exceed the product of its neighbors.</p>
+        <div class="test-formula" aria-label="R sub k equals N sub k squared over the product of N sub k minus one and N sub k plus one, at most one for ordinary matter">
+          <math display="block"><msub><mi>R</mi><mi>k</mi></msub><mo>=</mo><mfrac><msubsup><mi>N</mi><mi>k</mi><mn>2</mn></msubsup><mrow><msub><mi>N</mi><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><msub><mi>N</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow></mfrac><mo>≤</mo><mn>1</mn></math>
+        </div>
+        <div class="orders" role="group" aria-label="Moment order">
+          <span>Order <i>k</i></span>
+          <button aria-pressed="false">1</button>
+          <button aria-pressed="true">2</button>
+          <button aria-pressed="false">3</button>
+          <button aria-pressed="false">4</button>
+          <button aria-pressed="false">5</button>
+          <button aria-pressed="false">6</button>
+        </div>
+        <figure class="comparison-chart" aria-label="Moment ratios compared with the upper bound of one">
+          <div class="reference"><span>Matter limit 1</span></div>
+          <div class="row sphere"><div>Uniform sphere <output id="sphere"></output></div><div class="track"><i></i></div></div>
+          <div class="row hole"><div>Black hole <output id="hole"></output></div><div class="track"><i></i></div></div>
+        </figure>
+        <p id="finding" aria-live="polite"></p>
+        <details>
+          <summary>What is being compared?</summary>
+          <p>Each moment <i>N</i><sub>k</sub> comes from the energy left by a front of degree <i>k</i> + 1 after accounting for its amplitude. These are different front profiles, each involving a sum of spherical wave modes. The ratios are dimensionless, so the bodies need not have the same radius.</p>
+          <p>For a uniform, weakly gravitating sphere the ratio is exactly <i>k</i>(2<i>k</i> + 5)/[(<i>k</i> + 1)(2<i>k</i> + 3)]. The black hole values use the numerical moments behind <a href="https://arxiv.org/pdf/2612.16383#page=10">Table 2</a>. Rotating Kerr black holes struck along their axis also break the bound at <i>k</i> = 2 for every spin tested. Absorbing surfaces in flat space can break it too, so the test alone cannot identify a horizon.</p>
+        </details>
+      </section>
+      <section class="explanation flyby">
+        <div>
+          <h2>A fast flyby</h2>
+          <p>A small body races past a nonspinning black hole at nearly the speed of light. Its gravity sweeps across the horizon in a brief pulse.</p>
+          <p>Drag the point to shorten the pulse. At a duration of about <em>6.25 GM/c³</em> the hole absorbs nearly <strong>59 times</strong> the energy predicted by the leading slow-tide formula. For shorter pulses the ratio falls as that estimate grows too fast.</p>
+          <details>
+            <summary>How to read the curve</summary>
+            <p>The graph compares two predictions for the same flyby. It divides the energy calculated in <a href="https://arxiv.org/pdf/2612.16383#page=15">equation (6.5)</a> by the leading slow-tide result in (6.6). The ratio is independent of the mass of the passing body in the probe limit.</p>
+            <p>Here <i>M</i> is the black hole’s mass, <i>G</i> is Newton’s constant and <i>c</i> is the speed of light. The pulse lasts about <i>b</i>/(<i>γc</i>), where <i>b</i> is the impact parameter and <i>γ</i> the Lorentz factor. The horizontal scale is logarithmic. Moving right increases <i>x</i><sub>c</sub> = <i>γGM</i>/(<i>bc</i>²).</p>
+            <p>The calculation assumes a distant encounter and an ultrarelativistic passer whose own field is weak at the hole. The curve uses the numerical results behind Figure 2.</p>
+            <p>A separate calculation follows the passing body along its orbit and solves for the waves it sends into the horizon. At the peak, for <i>γ</i> = 80, this gives a ratio of 58.704, compared with 58.701 from the pulse calculation using the same multipoles.</p>
+          </details>
+        </div>
+        <div class="flyby-plot">
           <div class="reading">
             <span class="label">Energy absorbed</span>
             <output id="ratio" for="duration">58.7×</output>
@@ -70,22 +153,7 @@
             <output id="time" for="duration">6.25 GM/c³</output>
           </div>
           <button id="peak"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V3m0 6h6M4 9a9 9 0 1 1 .6 8"/></svg>Return to peak</button>
-        </figcaption>
-      </figure>
-    </section>
-    <div class="story">
-      <section class="explanation">
-        <h2>Why the peak?</h2>
-        <div>
-          <p>For a long pulse, the tide changes slowly and the usual formula works. Shorten the pulse and more of its energy reaches frequencies that can get through the barrier of curved spacetime around the hole.</p>
-          <p>At a duration of about <em>6.25 GM/c³</em>, the hole absorbs nearly <strong>59 times</strong> the predicted energy. With still shorter pulses the ratio falls because the slow-tide estimate grows too fast.</p>
-          <details>
-            <summary>How to read the curve</summary>
-            <p>The graph compares two predictions for the same flyby. It divides the energy calculated in <a href="https://arxiv.org/pdf/2612.16383#page=15">equation (6.5)</a> by the leading slow-tide result in (6.6). The ratio is independent of the mass of the passing body in the probe limit.</p>
-            <p>Here <i>M</i> is the black hole’s mass, <i>G</i> is Newton’s constant and <i>c</i> is the speed of light. The pulse lasts about <i>b</i>/(<i>γc</i>), where <i>b</i> is the impact parameter and <i>γ</i> the Lorentz factor. The horizontal scale is logarithmic. Moving right increases <i>x</i><sub>c</sub> = <i>γGM</i>/(<i>bc</i>²).</p>
-            <p>The calculation assumes a distant encounter and an ultrarelativistic passer whose own field is weak at the hole. The animation illustrates the pulse. The curve uses the numerical results behind Figure 2.</p>
-            <p>A separate calculation follows the passing body along its orbit and solves for the waves it sends into the horizon. At the peak, for <i>γ</i> = 80, this gives a ratio of 58.704, compared with 58.701 from the pulse calculation using the same multipoles.</p>
-          </details>
+
         </div>
       </section>
       <section class="matter">
@@ -101,15 +169,7 @@
           <mspace width="0.23em"></mspace><msup><mi mathvariant="normal">d</mi><mn>2</mn></msup><msub><mi>x</mi><mo>⊥</mo></msub>
         </math>
         <p>At each point on the front, multiply the <b class="wave">squared gradient of the wave profile</b> by the <b class="density">null energy along that ray</b>. Integrate over the whole front and divide by eight to get the <b class="energy">energy gained by the body</b>.</p>
-        <p>This result is exact at any wave strength for minimally coupled test matter. It assumes that the body’s own gravity can be neglected.</p>
-      </section>
-      <section class="explanation">
-        <h2>Where black holes differ</h2>
-        <div>
-          <p>The formula gives a sum rule. For a spherical body, its inertia fixes the total absorption cross-section integrated over frequencies with a weight of 1/ω². Its mass and size put a limit on that total.</p>
-          <p>It also connects how a body responds to a succession of increasingly intricate wave profiles. If the averaged null energy is nonnegative, these responses must obey a chain of inequalities.</p>
-          <p>Both Schwarzschild and Kerr black holes break that chain in the calculations. So do absorbing surfaces in flat space. A violation alone cannot identify a horizon.</p>
-        </div>
+        <p>This result is exact at any wave strength for minimally coupled test matter. It assumes that the body’s own gravity can be neglected. For a spherical body, the result also gives a sum rule. The absorption cross-section integrated over frequency with weight 1/ω² is fixed by the body’s inertia.</p>
       </section>
       <footer>
         <h2>Absorption of impulsive gravitational fronts by matter and by black holes</h2>

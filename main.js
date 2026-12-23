@@ -1,5 +1,5 @@
 import { curve } from './crossover.js';
-import { createScene } from './pulse.js';
+import { createScene } from './pulse.js?v=2';
 
 const $ = (selector) => document.querySelector(selector);
 const root = document.documentElement;
@@ -35,35 +35,179 @@ function ratioAt(x) {
   return ya + ((yb - ya) * Math.log(x / a)) / Math.log(b / a);
 }
 
-let phase = 0;
+// Solve off the UI thread. Keep only the newest slider request while
+// one integration is in flight.
+const clock = $('#clock');
+const frequency = $('#frequency');
+const fieldLabel = canvas.getAttribute('aria-label');
+const fieldCopy = $('#explain').textContent;
+let time = clock.valueAsNumber;
+let ell = 2;
+let solution;
+let pending = false;
+let profile = false;
 let running = !calm.matches;
 let visible = false;
 let raf = 0;
 let last = 0;
-let input = maximum;
+let worker;
+
+function progress(input) {
+  const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+  input.style.setProperty('--progress', fraction * 100 + '%');
+}
+
+function percentage(fraction) {
+  if (fraction < 0.0005) return '<0.1%';
+  if (fraction > 0.9995) return '>99.9%';
+  return (100 * fraction).toFixed(1) + '%';
+}
+
+function accept(result) {
+  pending = false;
+  if (ell !== result.ell || frequency.valueAsNumber !== result.omega) {
+    compute();
+    return;
+  }
+  solution = result;
+  // When virtually nothing returns, the pulse leaves the display earlier.
+  clock.max = result.absorbed > 0.999 ? 64 : 104;
+  if (time > Number(clock.max)) time = Number(clock.max);
+  $('#absorbed').textContent = percentage(result.absorbed);
+  $('#reflected').textContent = percentage(result.reflected);
+  $('.bar').style.setProperty('--share', result.absorbed * 100 + '%');
+  $('.split').removeAttribute('aria-busy');
+  seek(time);
+  schedule();
+}
+
+function compute() {
+  if (pending) return;
+  pending = true;
+  $('.split').setAttribute('aria-busy', 'true');
+  const omega = frequency.valueAsNumber;
+  if (worker) worker.postMessage({ ell, omega });
+  else import('./solver.js').then(({ solve }) => accept(solve(ell, omega)));
+}
+
+if ('Worker' in window) {
+  try {
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => accept(data);
+    worker.onerror = () => {
+      worker.terminate();
+      worker = null;
+      pending = false;
+      compute();
+    };
+  } catch {
+    worker = null;
+  }
+}
+
+function configure() {
+  $('#carrier').textContent = 'Mω₀ = ' + frequency.valueAsNumber.toFixed(2);
+  progress(frequency);
+  if (running && time > -6) seek(-28);
+  compute();
+}
+
+frequency.addEventListener('input', configure);
+const modes = document.querySelectorAll('#mode button');
+for (const button of modes) {
+  button.addEventListener('click', () => {
+    if (ell === Number(button.dataset.mode)) return;
+    ell = Number(button.dataset.mode);
+    for (const option of modes) option.setAttribute('aria-pressed', option === button);
+    configure();
+  });
+}
 
 function paint() {
-  scene.draw(phase, input);
+  if (solution) scene.draw(solution, time, root.dataset.theme === 'day', profile);
+}
+
+function seek(next) {
+  time = next;
+  clock.value = time;
+  progress(clock);
+  $('#instant').textContent = (time < -0.05 ? '−' : '') + Math.abs(time).toFixed(1) + ' M';
+  paint();
 }
 
 function animate(now) {
   raf = 0;
-  if (now - last >= 30) {
-    if (last) phase = (phase + Math.min(85, now - last) / 6400) % 1;
+  if (!last) last = now;
+  const elapsed = now - last;
+  if (elapsed >= 1000 / 34) {
     last = now;
-    paint();
+    const next = time + Math.min(elapsed, 90) * 0.015;
+    seek(next > Number(clock.max) ? Number(clock.min) : next);
   }
   schedule();
 }
 
 function schedule() {
-  if (running && visible && !document.hidden) {
+  if (solution && running && visible && !document.hidden) {
     if (!raf) raf = requestAnimationFrame(animate);
   } else {
     cancelAnimationFrame(raf);
     raf = last = 0;
   }
 }
+
+clock.addEventListener('input', () => {
+  setRunning(false);
+  seek(clock.valueAsNumber);
+});
+$('#restart').addEventListener('click', () => {
+  seek(Number(clock.min));
+  setRunning(true);
+});
+
+function view(radial) {
+  profile = radial;
+  $('#field').setAttribute('aria-pressed', !profile);
+  $('#profile').setAttribute('aria-pressed', profile);
+  $('#field-key').hidden = profile;
+  $('#profile-key').hidden = !profile;
+  $('#explain').textContent = profile
+    ? 'The dashed curve marks the potential barrier. Watch the wave split as it meets the barrier.'
+    : fieldCopy;
+  canvas.setAttribute(
+    'aria-label',
+    profile ? 'Radial wave amplitude and scaled Regge–Wheeler potential' : fieldLabel
+  );
+  paint();
+}
+$('#field').addEventListener('click', () => view(false));
+$('#profile').addEventListener('click', () => view(true));
+
+// Normalized Schwarzschild moments from r22_output.txt, Table 2.
+// These are multimode front responses, independent of the packet above.
+const moments = [1, 2.8430777, 20.021541, 131.44437, 851.8714, 5510.1604, 35680.99, 231519.4];
+const orders = document.querySelectorAll('.orders button');
+function compare(k) {
+  const sphere = (k * (2 * k + 5)) / ((k + 1) * (2 * k + 3));
+  const hole = moments[k] ** 2 / (moments[k - 1] * moments[k + 1]);
+  for (const button of orders) button.setAttribute('aria-pressed', Number(button.textContent) === k);
+  for (const [name, value] of Object.entries({ sphere, hole })) {
+    $('#' + name).textContent = value.toFixed(4);
+    $('.row.' + name).style.setProperty('--extent', (value / 1.2) * 100 + '%');
+  }
+  $('#finding').textContent =
+    hole > 1
+      ? 'At k = ' +
+        k +
+        ', the black hole exceeds the matter limit by ' +
+        ((hole - 1) * 100).toFixed(2) +
+        '%. No distribution of matter with nonnegative averaged null energy can reproduce these three moments.'
+      : 'At k = ' +
+        k +
+        ', both bodies fall below the limit. A single order cannot establish that the full sequence is consistent with ordinary matter.';
+}
+for (const button of orders) button.addEventListener('click', () => compare(Number(button.textContent)));
+compare(2);
 
 function setButton(button, icon, label) {
   button.querySelector('use').setAttribute('href', '#' + icon);
@@ -73,19 +217,17 @@ function setButton(button, icon, label) {
 
 function setRunning(value) {
   running = value;
-  setButton(motion, running ? 'pause' : 'play', running ? 'Pause animation' : 'Play animation');
+  setButton(motion, running ? 'pause' : 'play', running ? 'Pause simulation' : 'Play simulation');
   schedule();
 }
 
 function updateTheme() {
   const night = root.dataset.theme === 'night';
   setButton(theme, night ? 'sun' : 'moon', night ? 'Switch to light theme' : 'Switch to dark theme');
-  scene.resize(!night);
   paint();
 }
 
-function select(t) {
-  input = t;
+function selectFlyby(t) {
   slider.value = Math.round(t * 1000);
   const x = left * (right / left) ** t;
   const ratio = ratioAt(x);
@@ -101,12 +243,11 @@ function select(t) {
   plot.style.setProperty('--height', height(ratio) + '%');
   $('#guide').setAttribute('d', 'M' + t * 320 + ' ' + height(ratio) + ' V92');
   peak.classList.toggle('available', Math.abs(t - maximum) > 0.001);
-  paint();
 }
 
-slider.addEventListener('input', () => select(Number(slider.value) / 1000));
+slider.addEventListener('input', () => selectFlyby(Number(slider.value) / 1000));
 peak.addEventListener('click', () => {
-  select(maximum);
+  selectFlyby(maximum);
   slider.focus({ preventScroll: true });
 });
 motion.addEventListener('click', () => setRunning(!running));
@@ -119,12 +260,14 @@ theme.addEventListener('click', () => {
   updateTheme();
 });
 
-new ResizeObserver(updateTheme).observe(canvas);
+new ResizeObserver(paint).observe(canvas);
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
   schedule();
 }).observe(canvas);
 document.addEventListener('visibilitychange', schedule);
 updateTheme();
-select(maximum);
+selectFlyby(maximum);
 setRunning(running);
+seek(time);
+configure();
